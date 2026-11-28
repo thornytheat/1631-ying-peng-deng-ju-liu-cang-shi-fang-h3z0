@@ -15,6 +15,8 @@ from .checkout_reconcile.service import compare_records, evidence, export_table
 from .hold_registry.contracts import RevisionConflict, UnknownRelease
 from .hold_registry.history import release_changes
 from .hold_registry.service import list_releases, read_release, register
+from .lighting_holds.service import sample
+from .retest_roster.service import apply_retests, build_roster
 from .engine import ROOT, plan
 from .settings import DEFAULT_BUDGET, DEFAULT_DAY, MODEL_LABEL, PROJECT_NAME
 
@@ -55,6 +57,21 @@ class PlanInput(BaseModel):
 class RegisterInput(PlanInput):
     expected_generation: StrictInt = Field(ge=0)
     run_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class RetestRecordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: str = Field(min_length=1, max_length=44)
+    arrived: StrictInt = Field(ge=1, le=36_500)
+    readings: dict = Field(min_length=1)
+
+
+class RosterInput(PlanInput):
+    slot_budget: StrictInt = Field(default=8, ge=0, le=100)
+
+
+class RetestInput(PlanInput):
+    retests: list[RetestRecordInput] = Field(min_length=1, max_length=2500)
 
 
 def store():
@@ -176,6 +193,45 @@ def download(capacity: Capacity = DEFAULT_BUDGET):
             "Content-Disposition": "attachment; filename=lightbooking-decisions.csv"
         },
     )
+
+
+@app.post("/api/retest-roster")
+def retest_roster(command: RosterInput):
+    packet = (
+        command.packet.model_dump()
+        if command.packet is not None
+        else sample(ROOT)
+    )
+    try:
+        roster = build_roster(
+            packet,
+            as_of=command.as_of,
+            capacity=command.capacity,
+            slot_budget=command.slot_budget,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return asdict(roster)
+
+
+@app.post("/api/retests")
+def retest_apply(command: RetestInput):
+    packet = (
+        command.packet.model_dump()
+        if command.packet is not None
+        else sample(ROOT)
+    )
+    records = [item.model_dump() for item in command.retests]
+    try:
+        result = apply_retests(
+            packet,
+            records,
+            as_of=command.as_of,
+            capacity=command.capacity,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return asdict(result)
 
 
 @app.get("/api/releases")

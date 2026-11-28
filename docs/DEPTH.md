@@ -14,6 +14,7 @@
 | M6 | gear_reuse | 业务锁与资源分派 | `src/lightbooking/gear_reuse/service.py` | `tests/test_gear_reuse.py` |
 | M7 | checkout_reconcile | 逐单证据与资源守恒 | `src/lightbooking/checkout_reconcile/service.py` | `tests/test_checkout_reconcile.py` |
 | M8 | hold_registry | 版本登记与追溯 | `src/lightbooking/hold_registry/service.py` | `tests/test_hold_registry.py` |
+| M9 | retest_roster | 当班补测名单与补录回执裁决 | `src/lightbooking/retest_roster/service.py` | `tests/test_retest_roster.py` |
 
 ## 易错边界
 
@@ -28,3 +29,7 @@
 | TRAP-44 | 稀疏或常量参考出现越界值时拦住自动分派 | `src/lightbooking/client_mix/service.py` | `tests/test_client_mix.py::test_constant_distribution_detects_outside` |
 | TRAP-53 | 同批重排仍得到相同证据和决策 | `src/lightbooking/checkout_reconcile/service.py` | `tests/test_checkout_reconcile.py::test_report_is_permutation_invariant` |
 | TRAP-54 | 单笔推理与合并调用的结果一致 | `src/lightbooking/rental_hist_bayes/service.py` | `tests/test_rental_hist_bayes.py::test_score_is_batch_invariant` |
+| TRAP-61 | 补测名额只看席位归属，不看取消估分波动 | `src/lightbooking/retest_roster/service.py` | `tests/test_retest_roster.py::test_roster_uses_seat_flip_not_score_swing` |
+| TRAP-62 | 两笔单独补测换不了席位、合起来才换时按组入选 | `src/lightbooking/retest_roster/service.py` | `tests/test_retest_roster.py::test_joint_group_needed_when_neither_alone_flips` |
+| TRAP-63 | 晚到补测过取灯时点，按补测前数据分派 | `src/lightbooking/retest_roster/service.py` | `tests/test_retest_roster.py::test_late_retest_after_pickup_keeps_baseline_and_is_quarantined` |
+| TRAP-64 | 当班补测样本不回填历史训练，拟合参数保持冻结 | `src/lightbooking/retest_roster/service.py` | `tests/test_retest_roster.py::test_retest_does_not_leak_live_sample_into_fitted_model` |

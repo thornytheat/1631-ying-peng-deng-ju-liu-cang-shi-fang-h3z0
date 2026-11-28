@@ -1,11 +1,14 @@
 import argparse
 import json
 import os
+from dataclasses import asdict
 from pathlib import Path
 import sys
 
 from .checkout_reconcile.service import evidence, export_table
 from .hold_registry.service import list_releases, register
+from .lighting_holds.service import sample
+from .retest_roster.service import apply_retests, build_roster
 from .engine import ROOT, plan
 from .settings import DEFAULT_BUDGET, DEFAULT_DAY, PROJECT_NAME
 
@@ -13,7 +16,7 @@ from .settings import DEFAULT_BUDGET, DEFAULT_DAY, PROJECT_NAME
 def _arguments():
     parser = argparse.ArgumentParser(description=PROJECT_NAME)
     commands = parser.add_subparsers(dest="command", required=True)
-    for verb in ("plan", "inspect", "export", "register"):
+    for verb in ("plan", "inspect", "export", "register", "roster", "retest"):
         command = commands.add_parser(verb)
         command.add_argument("--snapshot", type=int, default=DEFAULT_DAY)
         command.add_argument("--capacity", type=int, default=DEFAULT_BUDGET)
@@ -37,6 +40,15 @@ def _arguments():
             command.add_argument(
                 "--run-id", required=True, help="待登记方案返回的完整运行标识"
             )
+        elif verb == "roster":
+            command.add_argument("--slot-budget", type=int, default=8)
+        elif verb == "retest":
+            command.add_argument(
+                "--retests",
+                type=Path,
+                required=True,
+                help="补测回执 JSON 文件，内含 retests 列表",
+            )
         else:
             command.add_argument("--summary", action="store_true")
     history = commands.add_parser("history")
@@ -58,8 +70,6 @@ def main():
     db = Path(os.environ.get("WORKSHOP_DB", ROOT / "var" / "register.sqlite3"))
     try:
         if options.command == "history":
-            from dataclasses import asdict
-
             print(
                 _json(
                     [
@@ -72,6 +82,30 @@ def main():
         result = plan(
             _payload(options.packet), as_of=options.snapshot, capacity=options.capacity
         )
+        if options.command == "roster":
+            packet = _payload(options.packet) or sample(ROOT)
+            roster = build_roster(
+                packet,
+                as_of=options.snapshot,
+                capacity=options.capacity,
+                slot_budget=options.slot_budget,
+            )
+            print(_json(asdict(roster)))
+            return 0
+        if options.command == "retest":
+            packet = _payload(options.packet) or sample(ROOT)
+            payload = json.loads(
+                options.retests.read_text(encoding="utf-8-sig")
+            )
+            records = payload["retests"] if isinstance(payload, dict) else payload
+            outcome = apply_retests(
+                packet,
+                records,
+                as_of=options.snapshot,
+                capacity=options.capacity,
+            )
+            print(_json(asdict(outcome)))
+            return 0
         if options.command == "inspect":
             print(_json(evidence(result.body, options.step)))
         elif options.command == "export":
